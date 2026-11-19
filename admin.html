@@ -14,6 +14,7 @@
     <script src="sync-guard.js?v=4"></script>
 
     <style>
+html,body{touch-action:manipulation;}
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background-color: #f5f7fa;
@@ -165,6 +166,9 @@
     <div style="font-size: 12px; color: #718096; margin-bottom: 8px; margin-top: 5px;">
         💡 <b>點擊即自動跳出純數字鍵盤並全選</b>：點入金幣欄位後可直接輸入新數字，跨群組會自動移至新群組尾端。點擊表頭可切換排序！
     </div>
+    <button type="button" class="secondary" data-sync-action="fill-rcoin-groups" onclick="regroupAndFillAccounts()">只補足人數（保留排序）</button>
+    <p style="font-size:12px;color:#718096;">保留目前分組與順序；R少不足 6 個、R中不足 12 個時，從較高組挑金額最低的帳號補到尾端。已滿不調整，帳號不足則盡量補足，IOS 不參與。</p>
+    <p id="regroupStatus" role="status" style="font-size:13px;color:#3182ce;"></p>
     <div id="coinTableArea">載入中...</div>
 </div>
 
@@ -810,6 +814,39 @@
             sortAscending = true;
         }
         renderAdminUI();
+    }
+
+    function buildFilledCoinGroups(groups, coins) {
+        const result = { ...groups };
+        for (const group of ['R少', 'R中', 'R多']) result[group] = [...(groups[group] || [])];
+        const ios = new Set((groups.IOS || []).map(String));
+        const amount = account => Number.isFinite(Number(coins[account])) ? Number(coins[account]) : 0;
+        function fill(target, minimum, sources) {
+            if (result[target].length >= minimum) return;
+            const present = new Set(result[target].map(String));
+            const candidates = sources.flatMap(group => result[group].map(account => ({ group, account })))
+                .filter(({ account }) => !ios.has(String(account)))
+                .sort((a, b) => amount(a.account) - amount(b.account));
+            for (const { group, account } of candidates) {
+                if (result[target].length >= minimum) break;
+                if (present.has(String(account))) continue;
+                result[group].splice(result[group].indexOf(account), 1);
+                result[target].push(account);
+                present.add(String(account));
+            }
+        }
+        fill('R少', 6, ['R中', 'R多']);
+        fill('R中', 12, ['R多']);
+        return result;
+    }
+
+    async function regroupAndFillAccounts() {
+        await gameRef.runWhenReady(async () => {
+            const next = buildFilledCoinGroups(cloudData.groups || {}, cloudData.coins || {});
+            const saved = await gameRef.update({ groups: next });
+            if (!saved?.committed) return;
+            document.getElementById('regroupStatus').textContent = `已儲存：R少 ${next['R少'].length} 個、R中 ${next['R中'].length} 個、R多 ${next['R多'].length} 個。`;
+        });
     }
 
     function updateCoinDirectly(accName, coinVal) {

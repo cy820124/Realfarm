@@ -22,6 +22,7 @@
     <script src="push-config.js"></script>
 
     <style>
+html,body{touch-action:manipulation;}
         :root {
             --primary-color: #4a90e2;
             --success-color: #2ecc71;
@@ -903,7 +904,7 @@
         [hidden] { display: none !important; }
         .persistent-notes { margin: 0; background: #fff; }
         .persistent-notes h2 { margin: 0 0 6px; font-size: 14px; color: #4a5568; }
-        .persistent-notes textarea { display: block; width: 100%; min-height: 110px; box-sizing: border-box; resize: vertical; padding: 10px; border: 1px solid #cbd5e0; border-radius: 6px; font: inherit; font-size: 14px; line-height: 1.6; }
+        .persistent-notes textarea { display: block; width: 100%; min-height: 0; height: 110px; box-sizing: border-box; resize: none; overflow-y: hidden; padding: 10px; border: 1px solid #cbd5e0; border-radius: 6px; font: inherit; font-size: 14px; line-height: 1.6; }
         .notes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #718096; }
         .notes-actions button { padding: 8px 12px; border: 1px solid #cbd5e0; border-radius: 6px; background: #f7fafc; color: #4a5568; cursor: pointer; }
     </style>
@@ -1177,7 +1178,26 @@
     });
     function openNotesDialog() {
         if (!notesDialog.open) notesDialog.showModal();
+        resizeNotesInput();
     }
+    function resizeNotesInput() {
+        if (!notesDialog.open) return;
+        const viewportHeight = window.visualViewport?.height || window.innerHeight;
+        const maxDialogHeight = Math.max(120, Math.floor(viewportHeight * .85));
+        notesDialog.style.maxHeight = maxDialogHeight + 'px';
+        const previousScroll = notesInput.scrollTop;
+        notesInput.style.height = '0px';
+        notesInput.style.overflowY = 'hidden';
+        const frameHeight = notesDialog.scrollHeight + 2;
+        const available = Math.max(44, maxDialogHeight - frameHeight);
+        const contentHeight = notesInput.scrollHeight + 2;
+        const desired = Math.min(Math.max(110, contentHeight), available);
+        notesInput.style.height = desired + 'px';
+        notesInput.style.overflowY = contentHeight > desired ? 'auto' : 'hidden';
+        notesInput.scrollTop = previousScroll;
+    }
+    window.addEventListener('resize', resizeNotesInput);
+    window.visualViewport?.addEventListener('resize', resizeNotesInput);
     let notesRemote = '', notesBase = '', notesDirty = false, notesSaving = false;
     let notesTimer = null, notesComposing = false, notesSaveError = false;
     function scheduleNotesSave(delay = 800) {
@@ -1191,6 +1211,7 @@
         const conflict = notesDirty && notesBase !== notesRemote;
         notesReload.hidden = !conflict || notesSaving;
         notesStatus.textContent = notesSaving ? '儲存中…' : conflict ? '其他裝置已更新備註。你的文字已保留，請先複製，再載入雲端內容。' : notesSaveError ? '暫時無法儲存，文字已保留，連線恢復後會自動重試。' : notesDirty ? '等待自動儲存…' : '已自動儲存・與雲端同步';
+        resizeNotesInput();
         if (notesDirty && !notesSaving && !notesTimer) scheduleNotesSave(notesSaveError ? 3000 : 800);
     }
     notesInput.addEventListener('input', () => {
