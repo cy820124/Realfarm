@@ -129,12 +129,14 @@ html,body{touch-action:manipulation;}
         <div style="display: flex; flex-direction: column; gap: 8px;">
             <div style="display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 13px; width: 90px; font-weight: bold;">下次時間：</span>
-                <input type="datetime-local" id="fishingTimeInput" style="flex: 1;">
+                <input type="datetime-local" id="fishingTimeInput" step="1" style="flex: 1;">
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 13px; width: 90px; font-weight: bold;">循環週期：</span>
-                <input type="number" id="fishingIntervalInput" placeholder="分鐘" style="width: 80px;">
-                <span style="font-size: 13px;">分鐘</span>
+                <input type="number" id="fishingIntervalInput" min="0" step="1" placeholder="分鐘" style="width: 70px; min-width: 0;">
+                <span style="font-size: 13px;">分</span>
+                <input type="number" id="fishingIntervalSecondsInput" min="0" max="59" step="1" value="0" aria-label="循環週期秒數" style="width: 60px; min-width: 0;">
+                <span style="font-size: 13px;">秒</span>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 13px; width: 90px; font-weight: bold;">釣魚持續：</span>
@@ -347,8 +349,10 @@ html,body{touch-action:manipulation;}
         let nextTime = new Date(cloudData.nextFishingTime);
 
         const offset = nextTime.getTimezoneOffset() * 60000;
-        document.getElementById('fishingTimeInput').value = (new Date(nextTime - offset)).toISOString().slice(0, 16);
-        document.getElementById('fishingIntervalInput').value = intervalMinutes;
+        document.getElementById('fishingTimeInput').value = (new Date(nextTime - offset)).toISOString().slice(0, 19);
+        const intervalSeconds = Math.round(intervalMinutes * 60);
+        document.getElementById('fishingIntervalInput').value = Math.floor(intervalSeconds / 60);
+        document.getElementById('fishingIntervalSecondsInput').value = intervalSeconds % 60;
         document.getElementById('fishingDurationInput').value = durationMinutes;
     }
 
@@ -379,7 +383,7 @@ html,body{touch-action:manipulation;}
 
         let updated = false;
         while (new Date(nextTime.getTime() + durationMinutes * 60000) <= now) {
-            nextTime.setMinutes(nextTime.getMinutes() + intervalMinutes);
+            nextTime.setTime(nextTime.getTime() + Math.round(intervalMinutes * 60) * 1000);
             updated = true;
         }
 
@@ -394,7 +398,8 @@ html,body{touch-action:manipulation;}
         const day = String(nextTime.getDate()).padStart(2, '0');
         const hours = String(nextTime.getHours()).padStart(2, '0');
         const minutes = String(nextTime.getMinutes()).padStart(2, '0');
-        const formattedTime = `${year}/${month}/${day} ${hours}:${minutes}`;
+        const seconds = String(nextTime.getSeconds()).padStart(2, '0');
+        const formattedTime = `${year}/${month}/${day} ${hours}:${minutes}:${seconds}`;
 
         const diffMs = nextTime - now;
         const durationMs = durationMinutes * 60 * 1000;
@@ -430,6 +435,7 @@ html,body{touch-action:manipulation;}
     async function saveFishingSettings() {
         const timeVal = document.getElementById('fishingTimeInput').value;
         const intervalVal = document.getElementById('fishingIntervalInput').value;
+        const secondsVal = document.getElementById('fishingIntervalSecondsInput').value;
         const durationVal = document.getElementById('fishingDurationInput').value;
 
         if (!timeVal || !intervalVal || !durationVal) {
@@ -437,8 +443,14 @@ html,body{touch-action:manipulation;}
             return;
         }
 
+        const minutes = Number(intervalVal);
+        const seconds = Number(secondsVal);
+        if (!Number.isInteger(minutes) || minutes < 0 || !Number.isInteger(seconds) || seconds < 0 || seconds > 59 || minutes * 60 + seconds <= 0 || !Number.isFinite(Number(durationVal)) || Number(durationVal) <= 0 || !Number.isFinite(new Date(timeVal).getTime())) {
+            alert('循環週期請填入整數分鐘及 0～59 秒，週期與釣魚持續時間須大於 0。');
+            return;
+        }
         cloudData.nextFishingTime = new Date(timeVal).toISOString();
-        cloudData.fishingInterval = Number(intervalVal);
+        cloudData.fishingInterval = (minutes * 60 + seconds) / 60;
         cloudData.fishingDuration = Number(durationVal);
         const saved = await saveToCloud();
         if (saved?.committed) alert('✅ 釣魚設定已成功更新並儲存至雲端！');

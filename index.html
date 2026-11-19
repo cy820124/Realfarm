@@ -1504,7 +1504,7 @@ html,body{touch-action:manipulation;}
 
         let updated = false;
         while (new Date(nextTime.getTime() + durationMinutes * 60000) <= now) {
-            nextTime.setMinutes(nextTime.getMinutes() + intervalMinutes);
+            nextTime.setTime(nextTime.getTime() + Math.round(intervalMinutes * 60) * 1000);
             updated = true;
         }
 
@@ -1543,7 +1543,8 @@ html,body{touch-action:manipulation;}
         const day = String(nextTime.getDate()).padStart(2, '0');
         const hours = String(nextTime.getHours()).padStart(2, '0');
         const minutes = String(nextTime.getMinutes()).padStart(2, '0');
-        const formattedTime = `${year}/${month}/${day} ${hours}:${minutes}`;
+        const seconds = String(nextTime.getSeconds()).padStart(2, '0');
+        const formattedTime = `${year}/${month}/${day} ${hours}:${minutes}:${seconds}`;
 
         const diffMs = nextTime - now;
         let countdownStr = "";
