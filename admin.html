@@ -168,6 +168,13 @@ html,body{touch-action:manipulation;}
     <div style="font-size: 12px; color: #718096; margin-bottom: 8px; margin-top: 5px;">
         💡 <b>點擊即自動跳出純數字鍵盤並全選</b>：點入金幣欄位後可直接輸入新數字，跨群組會自動移至新群組尾端。點擊表頭可切換排序！
     </div>
+    <label style="display:block;margin:12px 0;">分組模式：
+        <select id="coinGroupingMode" data-sync-action="coin-grouping-mode" onchange="changeCoinGroupingMode(this.value)">
+            <option value="preserve">保留補足分組</option>
+            <option value="amount">依金幣數量分組</option>
+        </select>
+    </label>
+    <p style="font-size:12px;color:#718096;">保留模式：金額未跨區間就維持目前群組與排序，可按下方按鈕補足人數。金額模式：立即依金額分組，之後維護金幣也依金額分組（R少低於 200、R中 200～299、R多 300 以上）。</p>
     <button type="button" class="secondary" data-sync-action="fill-rcoin-groups" onclick="regroupAndFillAccounts()">只補足人數（保留排序）</button>
     <p style="font-size:12px;color:#718096;">保留目前分組與順序；R少不足 6 個、R中不足 12 個時，從較高組挑金額最低的帳號補到尾端。已滿不調整，帳號不足則盡量補足，IOS 不參與。</p>
     <p id="regroupStatus" role="status" style="font-size:13px;color:#3182ce;"></p>
@@ -313,6 +320,8 @@ html,body{touch-action:manipulation;}
                 cloudData.fishingDuration = 61;
             }
 
+            document.getElementById('coinGroupingMode').value = cloudData.coinGroupingMode === 'amount' ? 'amount' : 'preserve';
+            document.querySelector('[data-sync-action="fill-rcoin-groups"]').hidden = cloudData.coinGroupingMode === 'amount';
             adminBaseline = adminPayload();
             syncFishingInputsToDOM();
             renderAdminUI();
@@ -852,8 +861,38 @@ html,body{touch-action:manipulation;}
         return result;
     }
 
+    function buildAmountCoinGroups(groups, coins) {
+        const result = { ...groups, 'R少': [], 'R中': [], 'R多': [] };
+        const moved = [];
+        for (const group of ['R少', 'R中', 'R多']) {
+            for (const account of groups[group] || []) {
+                const coin = Number(coins[account]) || 0;
+                const target = coin < 200 ? 'R少' : coin < 300 ? 'R中' : 'R多';
+                if (target === group) result[group].push(account);
+                else moved.push([target, account]);
+            }
+        }
+        for (const [target, account] of moved) result[target].push(account);
+        return result;
+    }
+
+    async function changeCoinGroupingMode(mode) {
+        if (!['preserve', 'amount'].includes(mode)) return;
+        try {
+            await gameRef.runWhenReady(async () => {
+                const updates = { coinGroupingMode: mode };
+                if (mode === 'amount') updates.groups = buildAmountCoinGroups(cloudData.groups || {}, cloudData.coins || {});
+                const saved = await gameRef.update(updates);
+                if (saved?.committed) document.getElementById('regroupStatus').textContent = '分組模式已儲存';
+            });
+        } finally {
+            document.getElementById('coinGroupingMode').value = cloudData.coinGroupingMode === 'amount' ? 'amount' : 'preserve';
+        }
+    }
+
     async function regroupAndFillAccounts() {
         await gameRef.runWhenReady(async () => {
+            if (cloudData.coinGroupingMode === 'amount') return;
             const next = buildFilledCoinGroups(cloudData.groups || {}, cloudData.coins || {});
             const saved = await gameRef.update({ groups: next });
             if (!saved?.committed) return;
@@ -864,6 +903,9 @@ html,body{touch-action:manipulation;}
     function updateCoinDirectly(accName, coinVal) {
         if (coinVal === '') return;
         const coin = Number(coinVal);
+        if (!Number.isFinite(coin)) return;
+        const previousCoin = Number(cloudData.coins?.[accName] ?? 0);
+        const previousAmountGroup = previousCoin < 200 ? 'R少' : previousCoin < 300 ? 'R中' : 'R多';
 
         let targetGroup = 'R少';
         if (coin < 200) targetGroup = 'R少';
@@ -877,7 +919,7 @@ html,body{touch-action:manipulation;}
             }
         });
 
-        if (oldGroup !== targetGroup) {
+        if (oldGroup !== targetGroup && (cloudData.coinGroupingMode === 'amount' || !oldGroup || previousAmountGroup !== targetGroup)) {
             if (oldGroup) {
                 const idx = cloudData.groups[oldGroup].indexOf(accName);
                 if (idx > -1) cloudData.groups[oldGroup].splice(idx, 1);
