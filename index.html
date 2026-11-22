@@ -1430,7 +1430,7 @@ html,body{touch-action:manipulation;}
                         data.today[device].forEach(item => {
                             const uid = item.uid || ('chip_' + Math.random().toString(36).substr(2, 9));
                             const completedAt = item.completedAt || null;
-                            addChip(zone, String(item.name), item.group, item.status || 'normal', false, uid, completedAt);
+                            addChip(zone, String(item.name), '', item.status || 'normal', false, uid, completedAt);
                         });
                     }
                 });
@@ -1441,7 +1441,7 @@ html,body{touch-action:manipulation;}
                     if (zone) {
                         data.yesterday[device].forEach(item => {
                             const uid = item.uid || ('hist_' + Math.random().toString(36).substr(2, 9));
-                            addChip(zone, String(item.name), item.group, item.status || 'normal', true, uid, null);
+                            addChip(zone, String(item.name), '', item.status || 'normal', true, uid, null);
                         });
                     }
                 });
@@ -1475,7 +1475,7 @@ html,body{touch-action:manipulation;}
             chips.push({ 
                 uid: chip.dataset.uid, 
                 name: String(chip.dataset.name), 
-                group: chip.dataset.group, 
+
                 status: chip.dataset.status || 'normal',
                 completedAt: chip.dataset.completedAt || '',
                 completed: chip.classList.contains('completed') 
@@ -2611,15 +2611,14 @@ html,body{touch-action:manipulation;}
     }
 
     function updateQueueAssignedStatus() {
-        const assignedMap = new Map();
+        const assignedAccounts = new Set();
         document.querySelectorAll('.today-zone .quest-chip').forEach(chip => {
-            assignedMap.set(String(chip.dataset.name), chip.dataset.group);
+            assignedAccounts.add(String(chip.dataset.name));
         });
 
         document.querySelectorAll('.queue-btn').forEach(btn => {
             const accName = String(btn.dataset.name);
-            const accGroup = btn.dataset.group;
-            if (assignedMap.has(accName) && assignedMap.get(accName) === accGroup) {
+            if (assignedAccounts.has(accName)) {
                 btn.classList.add('assigned');
             } else {
                 btn.classList.remove('assigned');
@@ -2705,7 +2704,7 @@ html,body{touch-action:manipulation;}
         const chip = document.createElement('div');
         chip.dataset.uid = uid;
         chip.dataset.name = accKey;
-        chip.dataset.group = groupName;
+        
         chip.dataset.status = status;
         if (completedAt) chip.dataset.completedAt = completedAt;
 
@@ -2716,6 +2715,13 @@ html,body{touch-action:manipulation;}
         }
 
         zone.appendChild(chip);
+    }
+
+    function findCurrentAccountGroup(accName) {
+        const key = String(accName);
+        return Object.keys(accountGroups).find(group =>
+            (accountGroups[group] || []).some(account => String(account) === key)
+        ) || '';
     }
 
     function setupChipInteractions(chip, accName, groupName, uid) {
@@ -2760,8 +2766,9 @@ html,body{touch-action:manipulation;}
 	
 	        toggleChipStatus(uid, accName, groupName, newStatus, timeStr);
 	
-	        if (newStatus === 'completed' && groupName && accountGroups[groupName]) {
-	            rotateAccountToTail(groupName, accName);
+	        const currentGroup = findCurrentAccountGroup(accName);
+	        if (newStatus === 'completed' && currentGroup) {
+	            rotateAccountToTail(currentGroup, accName);
 	        }
 	    });
 	}
@@ -2848,7 +2855,7 @@ html,body{touch-action:manipulation;}
                 pendingChips.push({
                     uid: chip.dataset.uid,
                     name: String(chip.dataset.name),
-                    group: chip.dataset.group,
+
                     status: status,
                     completedAt: chip.dataset.completedAt || '',
                     device: device
@@ -2869,13 +2876,13 @@ html,body{touch-action:manipulation;}
             const chip = document.createElement('div');
             chip.dataset.uid = item.uid;
             chip.dataset.name = item.name;
-            chip.dataset.group = item.group;
+            
             chip.dataset.status = item.status;
             if (item.completedAt) chip.dataset.completedAt = item.completedAt;
             chip.dataset.device = item.device;
 
-            updateChipAppearance(chip, item.status, item.name, false, true, item.group);
-            setupChipInteractions(chip, item.name, item.group, item.uid);
+            updateChipAppearance(chip, item.status, item.name, false, true, '');
+            setupChipInteractions(chip, item.name, '', item.uid);
             box.appendChild(chip);
         });
         document.dispatchEvent(new Event('realfarm-pending-rendered'));
@@ -2990,11 +2997,11 @@ html,body{touch-action:manipulation;}
 	            chips.push({
 	                uid: newUid,
 	                name: String(chip.dataset.name),
-	                group: chip.dataset.group,
+
 	                status: chip.dataset.status || 'normal',
 	                completed: chip.classList.contains('completed')
 	            });
-	            addChip(yestZone, String(chip.dataset.name), chip.dataset.group, chip.dataset.status || 'normal', true, newUid, null);
+	            addChip(yestZone, String(chip.dataset.name), '', chip.dataset.status || 'normal', true, newUid, null);
 	        });
 	        todayZone.innerHTML = '';
 	
@@ -3056,7 +3063,7 @@ html,body{touch-action:manipulation;}
         }
     }
 </script>
-<script src="push.js?v=3"></script>
+<script src="push.js?v=4"></script>
 <script src="pull-refresh.js?v=2"></script>
 <script src="checklist-overview.js?v=5"></script>
 </body>

@@ -22,3 +22,13 @@ firebase.initializeApp({
 // FCM displays notification payloads automatically while the page is closed.
 firebase.messaging();
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+
+async function clearExpiredNotifications() {
+    const notifications = await self.registration.getNotifications();
+    for (const notification of notifications) {
+        const expires = Number(notification.data?.expiresAt || notification.data?.FCM_MSG?.data?.expiresAt);
+        if (expires > 0 && expires <= Date.now()) notification.close();
+    }
+}
+self.addEventListener('push', event => event.waitUntil(clearExpiredNotifications()));
+self.addEventListener('activate', event => event.waitUntil(clearExpiredNotifications()));

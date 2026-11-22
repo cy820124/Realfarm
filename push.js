@@ -183,11 +183,26 @@
             } catch (error) { dailyStatus.textContent = `未儲存：${error.message || '請確認網路後重試'}`; }
             finally { savingDaily = false; render(); }
         };
+        const clearExpiredNotifications = async () => {
+            if (!registration.getNotifications) return;
+            const notifications = await registration.getNotifications();
+            for (const notification of notifications) {
+                const expires = Number(notification.data?.expiresAt || notification.data?.FCM_MSG?.data?.expiresAt);
+                if (expires > 0 && expires <= Date.now()) notification.close();
+            }
+        };
+        clearExpiredNotifications().catch(() => {});
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') clearExpiredNotifications().catch(() => {});
+        });
         messaging.onMessage(payload => {
+            const expiresAt = Number(payload.data?.expiresAt);
+            if (expiresAt > 0 && expiresAt <= Date.now()) return;
+            clearExpiredNotifications().catch(() => {});
             const n = payload.notification || {};
             registration.showNotification(n.title || 'Realfarm 提醒', {
-                body: n.body || '', tag: payload.data?.eventId,
-                data: { url: new URL('./', location.href).href }
+                body: n.body || '', tag: payload.data?.tag || payload.data?.eventId, renotify: true,
+                data: { url: new URL('./', location.href).href, expiresAt }
             }).catch(explain);
         });
         let syncTimer;
