@@ -2327,6 +2327,18 @@ html,body{touch-action:manipulation;}
         renderRainbowOverview();
     }
 
+    function reconcileReadyRainbowAccounts(now) {
+        let changed = false;
+        for (const account of new Set([...readyRainbowAccounts, ...alertedRainbowSet])) {
+            const end = Number(rainbowCdData[account]);
+            if (!Number.isFinite(end) || end <= 0 || end > now) {
+                if (readyRainbowAccounts.delete(account)) changed = true;
+                alertedRainbowSet.delete(account);
+            }
+        }
+        if (changed) updateReadyRainbowModalContent();
+    }
+
     function renderRainbowOverview() {
         const box = document.getElementById('rainbowOverviewBox');
         const openBtn = document.getElementById('rainbowModalOpenBtn');
@@ -2334,6 +2346,7 @@ html,body{touch-action:manipulation;}
         box.innerHTML = '';
 
         const now = Date.now();
+        reconcileReadyRainbowAccounts(now);
         let activeRainbowList = [];
         let hasNewInModal = false;
 
