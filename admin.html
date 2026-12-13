@@ -166,7 +166,7 @@ html,body{touch-action:manipulation;}
     </div>
 
     <div style="font-size: 12px; color: #718096; margin-bottom: 8px; margin-top: 5px;">
-        💡 <b>點擊即自動跳出純數字鍵盤並全選</b>：點入金幣欄位後可直接輸入新數字，跨群組會自動移至新群組尾端。點擊表頭可切換排序！
+        💡 <b>點擊即自動跳出純數字鍵盤並全選</b>：輸入 00 開頭可加金額（例如 0050 就加 50）；其他數字直接修改金額。跨群組會自動移至新群組尾端。點擊表頭可切換排序！
     </div>
     <label style="display:block;margin:12px 0;">分組模式：
         <select id="coinGroupingMode" data-sync-action="coin-grouping-mode" onchange="changeCoinGroupingMode(this.value)">
@@ -705,7 +705,7 @@ html,body{touch-action:manipulation;}
                 let coin = (cloudData.coins && cloudData.coins[acc] !== undefined) ? cloudData.coins[acc] : '';
                 iosCoinHtml += `<tr>
                     <td><b>${acc}</b></td>
-                    <td><input type="number" inputmode="numeric" class="coin-input" value="${coin}" placeholder="-" 
+                    <td><input type="text" inputmode="numeric" class="coin-input" value="${coin}" placeholder="-" 
                         onfocus="this.select()" 
                         onchange="updateIosCoinDirectly('${acc}', this.value)"></td>`;
                 if (showEditMode) {
@@ -764,7 +764,7 @@ html,body{touch-action:manipulation;}
                 html += `<tr>
                     <td><span style="background:#edf2f7; padding:2px 6px; border-radius:4px; font-size:11px;">${item.group}</span></td>
                     <td><b>${item.name}</b></td>
-                    <td><input type="number" inputmode="numeric" class="coin-input" value="${item.coin}" placeholder="-" 
+                    <td><input type="text" inputmode="numeric" class="coin-input" value="${item.coin}" placeholder="-" 
                         onfocus="this.select()" 
                         onchange="updateCoinDirectly('${item.name}', this.value)"></td>`;
                 
@@ -900,10 +900,19 @@ html,body{touch-action:manipulation;}
         });
     }
 
+    function resolveCoinInput(value, previous) {
+        const text = String(value).trim();
+        if (!/^\d+$/.test(text)) return null;
+        const add = text.startsWith('00');
+        const amount = Number(add ? text.slice(2) || '0' : text);
+        const total = add ? (Number(previous) || 0) + amount : amount;
+        return Number.isSafeInteger(total) && total >= 0 ? total : null;
+    }
+
     function updateCoinDirectly(accName, coinVal) {
         if (coinVal === '') return;
-        const coin = Number(coinVal);
-        if (!Number.isFinite(coin)) return;
+        const coin = resolveCoinInput(coinVal, cloudData.coins?.[accName]);
+        if (coin === null) { alert('請輸入有效的整數金額；00 開頭表示增加金額。'); return; }
         const previousCoin = Number(cloudData.coins?.[accName] ?? 0);
         const previousAmountGroup = previousCoin < 200 ? 'R少' : previousCoin < 300 ? 'R中' : 'R多';
 
@@ -939,7 +948,9 @@ html,body{touch-action:manipulation;}
         if (coinVal === '') {
             delete cloudData.coins[accName];
         } else {
-            cloudData.coins[accName] = Number(coinVal);
+            const coin = resolveCoinInput(coinVal, cloudData.coins[accName]);
+            if (coin === null) { alert('請輸入有效的整數金額；00 開頭表示增加金額。'); return; }
+            cloudData.coins[accName] = coin;
         }
         saveToCloud();
     }
